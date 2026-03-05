@@ -1,0 +1,48 @@
+
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: frontend-service
+  thymeleaf:
+    cache: false
+    prefix: classpath:/templates/
+    suffix: .html
+  web:
+    resources:
+      add-mappings: true
+
+banking:
+  core-service:
+    base-url: ${BANKING_CORE_SERVICE_URL:http://banking-core-service:8081}
+  transaction-service:
+    base-url: ${TRANSACTION_SERVICE_URL:http://transaction-service:8082}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    livenessState:
+      enabled: true
+    readinessState:
+      enabled: true
+
+logging:
+  level:
+    com.bank: INFO
+    root: WARN
+  pattern:
+    console: >
+      {"timestamp":"%d{yyyy-MM-dd HH:mm:ss.SSS}","level":"%level",
+       "service":"frontend-service","thread":"%thread",
+       "logger":"%logger{36}","message":"%msg"}%n

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: html(content=~{::content})}">
+<th:block th:fragment="content">
+    <div class="card">
+        <div class="card-header">
+            Transaction History — Account <span th:text="${account.accountNumber}"></span>
+        </div>
+        <table>
+            <thead><tr><th>Reference</th><th>Type</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+            <tbody>
+            <tr th:each="t : ${transactions}">
+                <td th:text="${t.referenceNumber}"></td>
+                <td><span class="badge"
+                          th:classappend="${t.transactionType == 'DEPOSIT'} ? 'badge-deposit' : (${t.transactionType == 'WITHDRAWAL'} ? 'badge-withdrawal' : 'badge-transfer')"
+                          th:text="${t.transactionType}"></span></td>
+                <td th:text="${'$' + #numbers.formatDecimal(t.amount, 1, 2)}"></td>
+                <td><span class="badge badge-completed" th:text="${t.status}"></span></td>
+                <td th:text="${#temporals.format(t.createdAt, 'MMM dd, yyyy HH:mm')}"></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(transactions)}">
+                <td colspan="5" style="text-align:center;color:#718096;">No transactions found.</td>
+            </tr>
+            </tbody>
+        </table>
+        <div style="margin-top:1rem;"><a th:href="@{/}" class="btn btn-warning">Back</a></div>
+    </div>
+</th:block>
+</html>

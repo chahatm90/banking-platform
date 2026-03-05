@@ -1,0 +1,184 @@
+# ===================================================
+# CI Pipeline — Build, Test, Dockerize, Push to ACR
+# Trigger: Push to main branch
+# ===================================================
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    exclude:
+      - "*.md"
+      - "docs/**"
+      - "k8s/**"
+
+pr:
+  branches:
+    include:
+      - main
+
+variables:
+  - group: banking-app-variables       # Variable group in Azure DevOps Library
+  - name: MAVEN_CACHE_FOLDER
+    value: $(Pipeline.Workspace)/.m2/repository
+  - name: MAVEN_OPTS
+    value: -Dmaven.repo.local=$(MAVEN_CACHE_FOLDER)
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+
+  # -------------------------------------------------------
+  - stage: Build_And_Test
+    displayName: "Build & Unit Test"
+    jobs:
+
+      - job: Build_Frontend
+        displayName: "Frontend Service"
+        steps:
+          - task: Cache@2
+            inputs:
+              key: maven | $(Agent.OS) | frontend-service/pom.xml
+              restoreKeys: maven | $(Agent.OS)
+              path: $(MAVEN_CACHE_FOLDER)
+            displayName: Cache Maven packages
+
+          - task: Maven@4
+            displayName: Build & Test Frontend
+            inputs:
+              mavenPomFile: frontend-service/pom.xml
+              goals: clean verify
+              options: $(MAVEN_OPTS)
+              publishJUnitResults: true
+              testResultsFiles: frontend-service/target/surefire-reports/TEST-*.xml
+              javaHomeOption: JDKVersion
+              jdkVersionOption: 1.17
+
+          - task: PublishPipelineArtifact@1
+            inputs:
+              targetPath: frontend-service/target
+              artifact: frontend-target
+            displayName: Publish frontend artifact
+
+      - job: Build_Core
+        displayName: "Banking Core Service"
+        steps:
+          - task: Cache@2
+            inputs:
+              key: maven | $(Agent.OS) | banking-core-service/pom.xml
+              restoreKeys: maven | $(Agent.OS)
+              path: $(MAVEN_CACHE_FOLDER)
+
+          - task: Maven@4
+            displayName: Build & Test Core
+            inputs:
+              mavenPomFile: banking-core-service/pom.xml
+              goals: clean verify
+              options: $(MAVEN_OPTS)
+              publishJUnitResults: true
+              testResultsFiles: banking-core-service/target/surefire-reports/TEST-*.xml
+              javaHomeOption: JDKVersion
+              jdkVersionOption: 1.17
+
+          - task: PublishPipelineArtifact@1
+            inputs:
+              targetPath: banking-core-service/target
+              artifact: core-target
+
+      - job: Build_Transaction
+        displayName: "Transaction Service"
+        steps:
+          - task: Cache@2
+            inputs:
+              key: maven | $(Agent.OS) | transaction-service/pom.xml
+              restoreKeys: maven | $(Agent.OS)
+              path: $(MAVEN_CACHE_FOLDER)
+
+          - task: Maven@4
+            displayName: Build & Test Transaction
+            inputs:
+              mavenPomFile: transaction-service/pom.xml
+              goals: clean verify
+              options: $(MAVEN_OPTS)
+              publishJUnitResults: true
+              testResultsFiles: transaction-service/target/surefire-reports/TEST-*.xml
+              javaHomeOption: JDKVersion
+              jdkVersionOption: 1.17
+
+          - task: PublishPipelineArtifact@1
+            inputs:
+              targetPath: transaction-service/target
+              artifact: transaction-target
+
+  # -------------------------------------------------------
+  - stage: Docker_Build_Push
+    displayName: "Build & Push Docker Images"
+    dependsOn: Build_And_Test
+    condition: succeeded()
+    variables:
+      IMAGE_TAG: $(Build.BuildId)
+    jobs:
+
+      - job: Docker_Images
+        displayName: "Build Docker Images & Push to ACR"
+        steps:
+
+          - task: Docker@2
+            displayName: Login to ACR
+            inputs:
+              command: login
+              containerRegistry: $(ACR_SERVICE_CONNECTION)   # Service connection name
+
+          - task: Docker@2
+            displayName: Build & Push Frontend Image
+            inputs:
+              command: buildAndPush
+              containerRegistry: $(ACR_SERVICE_CONNECTION)
+              repository: frontend-service
+              dockerfile: frontend-service/Dockerfile
+              buildContext: frontend-service
+              tags: |
+                $(IMAGE_TAG)
+                latest
+
+          - task: Docker@2
+            displayName: Build & Push Banking Core Image
+            inputs:
+              command: buildAndPush
+              containerRegistry: $(ACR_SERVICE_CONNECTION)
+              repository: banking-core-service
+              dockerfile: banking-core-service/Dockerfile
+              buildContext: banking-core-service
+              tags: |
+                $(IMAGE_TAG)
+                latest
+
+          - task: Docker@2
+            displayName: Build & Push Transaction Image
+            inputs:
+              command: buildAndPush
+              containerRegistry: $(ACR_SERVICE_CONNECTION)
+              repository: transaction-service
+              dockerfile: transaction-service/Dockerfile
+              buildContext: transaction-service
+              tags: |
+                $(IMAGE_TAG)
+                latest
+
+          - task: Docker@2
+            displayName: Logout of ACR
+            inputs:
+              command: logout
+              containerRegistry: $(ACR_SERVICE_CONNECTION)
+
+          - script: |
+              echo "##vso[task.setvariable variable=IMAGE_TAG;isOutput=true]$(Build.BuildId)"
+            name: setImageTag
+            displayName: Export Image Tag
+
+          - task: PublishPipelineArtifact@1
+            inputs:
+              targetPath: k8s
+              artifact: k8s-manifests
+            displayName: Publish K8s manifests

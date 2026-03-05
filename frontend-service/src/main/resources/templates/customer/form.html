@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: html(content=~{::content})}">
+<th:block th:fragment="content">
+    <div class="card" style="max-width:560px;margin:0 auto;">
+        <div class="card-header">Create New Customer</div>
+        <form th:action="@{/customers}" th:object="${customer}" method="post">
+            <div class="form-group">
+                <label>First Name</label>
+                <input type="text" th:field="*{firstName}" placeholder="John" required/>
+            </div>
+            <div class="form-group">
+                <label>Last Name</label>
+                <input type="text" th:field="*{lastName}" placeholder="Doe" required/>
+            </div>
+            <div class="form-group">
+                <label>Email</label>
+                <input type="email" th:field="*{email}" placeholder="john.doe@email.com" required/>
+            </div>
+            <div class="form-group">
+                <label>Phone</label>
+                <input type="text" th:field="*{phone}" placeholder="+1-555-0100"/>
+            </div>
+            <div style="display:flex;gap:1rem;">
+                <button type="submit" class="btn btn-primary">Create Customer</button>
+                <a th:href="@{/}" class="btn btn-warning">Cancel</a>
+            </div>
+        </form>
+    </div>
+</th:block>
+</html>

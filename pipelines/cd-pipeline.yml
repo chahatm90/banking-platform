@@ -1,0 +1,163 @@
+# ===================================================
+# CD Pipeline — Deploy to AKS
+# Trigger: After CI pipeline succeeds on main
+# ===================================================
+trigger: none
+
+resources:
+  pipelines:
+    - pipeline: ci-pipeline
+      source: "Banking App CI"
+      trigger:
+        branches:
+          include:
+            - main
+
+variables:
+  - group: banking-app-variables
+  - group: banking-app-secrets         # Separate secret variable group
+  - name: K8S_NAMESPACE
+    value: banking
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+
+  # -------------------------------------------------------
+  - stage: Deploy_To_AKS
+    displayName: "Deploy to AKS"
+    jobs:
+
+      - deployment: Deploy_Banking_App
+        displayName: "Deploy Banking Application"
+        environment: production-aks   # Environments provide deployment history + approvals
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+
+                - download: ci-pipeline
+                  artifact: k8s-manifests
+
+                - task: KubectlInstaller@0
+                  inputs:
+                    kubectlVersion: latest
+
+                - task: Kubernetes@1
+                  displayName: Apply Namespace
+                  inputs:
+                    connectionType: Kubernetes Service Connection
+                    kubernetesServiceEndpoint: $(AKS_SERVICE_CONNECTION)
+                    command: apply
+                    arguments: -f $(Pipeline.Workspace)/ci-pipeline/k8s-manifests/namespace.yaml
+
+                - task: Kubernetes@1
+                  displayName: Apply ConfigMap
+                  inputs:
+                    connectionType: Kubernetes Service Connection
+                    kubernetesServiceEndpoint: $(AKS_SERVICE_CONNECTION)
+                    command: apply
+                    arguments: -f $(Pipeline.Workspace)/ci-pipeline/k8s-manifests/configmap.yaml
+                    namespace: $(K8S_NAMESPACE)
+
+                - task: Kubernetes@1
+                  displayName: Apply ServiceAccount
+                  inputs:
+                    connectionType: Kubernetes Service Connection
+                    kubernetesServiceEndpoint: $(AKS_SERVICE_CONNECTION)
+                    command: apply
+                    arguments: -f $(Pipeline.Workspace)/ci-pipeline/k8s-manifests/serviceaccount.yaml
+                    namespace: $(K8S_NAMESPACE)
+
+                - task: Kubernetes@1
+                  displayName: Apply Key Vault Secret Provider
+                  inputs:
+                    connectionType: Kubernetes Service Connection
+                    kubernetesServiceEndpoint: $(AKS_SERVICE_CONNECTION)
+                    command: apply
+                    arguments: -f $(Pipeline.Workspace)/ci-pipeline/k8s-manifests/keyvault-secretprovider.yaml
+                    namespace: $(K8S_NAMESPACE)
+
+                # Update image tags dynamically using sed
+                - script: |
+                    BUILD_ID=$(resources.pipeline.ci-pipeline.runID)
+                    ACR_NAME=$(ACR_LOGIN_SERVER)
+                    echo "Deploying build: $BUILD_ID from ACR: $ACR_NAME"
+
+                    for manifest in frontend-deployment banking-core-deployment transaction-deployment; do
+                      sed -i "s|REPLACE_ACR_NAME.azurecr.io|${ACR_NAME}|g"                         $(Pipeline.Workspace)/ci-pipeline/k8s-manifests/${manifest}.yaml
+                      sed -i "s|REPLACE_BUILD_ID|${BUILD_ID}|g"                         $(Pipeline.Workspace)/ci-pipeline/k8s-manifests/${manifest}.yaml
+                      echo "Updated: ${manifest}.yaml"
+                    done
+                  displayName: Update Image Tags in Manifests
+
+                - task: Kubernetes@1
+                  displayName: Deploy Frontend Service
+                  inputs:
+                    connectionType: Kubernetes Service Connection
+                    kubernetesServiceEndpoint: $(AKS_SERVICE_CONNECTION)
+                    command: apply
+                    arguments: -f $(Pipeline.Workspace)/ci-pipeline/k8s-manifests/frontend-deployment.yaml
+                    namespace: $(K8S_NAMESPACE)
+
+                - task: Kubernetes@1
+                  displayName: Deploy Banking Core Service
+                  inputs:
+                    connectionType: Kubernetes Service Connection
+                    kubernetesServiceEndpoint: $(AKS_SERVICE_CONNECTION)
+                    command: apply
+                    arguments: -f $(Pipeline.Workspace)/ci-pipeline/k8s-manifests/banking-core-deployment.yaml
+                    namespace: $(K8S_NAMESPACE)
+
+                - task: Kubernetes@1
+                  displayName: Deploy Transaction Service
+                  inputs:
+                    connectionType: Kubernetes Service Connection
+                    kubernetesServiceEndpoint: $(AKS_SERVICE_CONNECTION)
+                    command: apply
+                    arguments: -f $(Pipeline.Workspace)/ci-pipeline/k8s-manifests/transaction-deployment.yaml
+                    namespace: $(K8S_NAMESPACE)
+
+                - task: Kubernetes@1
+                  displayName: Apply Services & Ingress
+                  inputs:
+                    connectionType: Kubernetes Service Connection
+                    kubernetesServiceEndpoint: $(AKS_SERVICE_CONNECTION)
+                    command: apply
+                    arguments: >
+                      -f $(Pipeline.Workspace)/ci-pipeline/k8s-manifests/services.yaml
+                      -f $(Pipeline.Workspace)/ci-pipeline/k8s-manifests/ingress.yaml
+                      -f $(Pipeline.Workspace)/ci-pipeline/k8s-manifests/hpa.yaml
+                    namespace: $(K8S_NAMESPACE)
+
+                - task: Kubernetes@1
+                  displayName: Verify Rollout - Frontend
+                  inputs:
+                    connectionType: Kubernetes Service Connection
+                    kubernetesServiceEndpoint: $(AKS_SERVICE_CONNECTION)
+                    command: rollout
+                    arguments: status deployment/frontend-service -n $(K8S_NAMESPACE) --timeout=5m
+
+                - task: Kubernetes@1
+                  displayName: Verify Rollout - Core
+                  inputs:
+                    connectionType: Kubernetes Service Connection
+                    kubernetesServiceEndpoint: $(AKS_SERVICE_CONNECTION)
+                    command: rollout
+                    arguments: status deployment/banking-core-service -n $(K8S_NAMESPACE) --timeout=5m
+
+                - task: Kubernetes@1
+                  displayName: Verify Rollout - Transaction
+                  inputs:
+                    connectionType: Kubernetes Service Connection
+                    kubernetesServiceEndpoint: $(AKS_SERVICE_CONNECTION)
+                    command: rollout
+                    arguments: status deployment/transaction-service -n $(K8S_NAMESPACE) --timeout=5m
+
+                - script: |
+                    echo "=== Deployment Summary ==="
+                    echo "Build ID: $(resources.pipeline.ci-pipeline.runID)"
+                    echo "Namespace: $(K8S_NAMESPACE)"
+                    echo "Services deployed: frontend-service, banking-core-service, transaction-service"
+                  displayName: Deployment Summary

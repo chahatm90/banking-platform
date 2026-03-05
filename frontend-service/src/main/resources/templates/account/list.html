@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: html(content=~{::content})}">
+<th:block th:fragment="content">
+    <div class="card">
+        <div class="card-header">
+            Accounts for <span th:text="${customer.firstName + ' ' + customer.lastName}"></span>
+        </div>
+        <table>
+            <thead><tr><th>Account #</th><th>Type</th><th>Balance</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+            <tr th:each="a : ${accounts}">
+                <td th:text="${a.accountNumber}"></td>
+                <td th:text="${a.accountType}"></td>
+                <td th:text="${'$' + #numbers.formatDecimal(a.balance, 1, 2)}"></td>
+                <td><span class="badge" th:classappend="${a.status == 'ACTIVE'} ? 'badge-active' : 'badge-inactive'"
+                          th:text="${a.status}"></span></td>
+                <td><a th:href="@{/transactions/{id}(id=${a.id})}" class="btn btn-primary btn-sm">History</a></td>
+            </tr>
+            </tbody>
+        </table>
+        <div style="margin-top:1rem;"><a th:href="@{/}" class="btn btn-warning">Back</a></div>
+    </div>
+</th:block>
+</html>

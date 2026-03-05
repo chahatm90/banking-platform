@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-service
+  namespace: banking
+  labels:
+    app: frontend-service
+    version: "1.0.0"
+    tier: frontend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: frontend-service
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: frontend-service
+        version: "1.0.0"
+        tier: frontend
+    spec:
+      serviceAccountName: banking-service-account
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        fsGroup: 1001
+      containers:
+        - name: frontend-service
+          image: REPLACE_ACR_NAME.azurecr.io/frontend-service:REPLACE_BUILD_ID
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+              protocol: TCP
+          env:
+            - name: BANKING_CORE_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: banking-config
+                  key: BANKING_CORE_SERVICE_URL
+            - name: TRANSACTION_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: banking-config
+                  key: TRANSACTION_SERVICE_URL
+            - name: SPRING_PROFILES_ACTIVE
+              value: "production"
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+      nodeSelector:
+        nodepool-type: user
+      tolerations:
+        - key: "nodepool-type"
+          operator: "Equal"
+          value: "user"
+          effect: "NoSchedule"

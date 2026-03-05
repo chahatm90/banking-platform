@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: html(content=~{::content})}">
+<th:block th:fragment="content">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;">
+        <div class="card">
+            <div class="card-header">&#8595; Deposit</div>
+            <form th:action="@{/transactions/deposit}" method="post">
+                <div class="form-group"><label>Account ID</label><input type="number" name="accountId" required/></div>
+                <div class="form-group"><label>Amount ($)</label><input type="number" name="amount" step="0.01" min="0.01" required/></div>
+                <div class="form-group"><label>Description</label><input type="text" name="description" placeholder="Optional"/></div>
+                <button type="submit" class="btn btn-success">Deposit</button>
+            </form>
+        </div>
+        <div class="card">
+            <div class="card-header">&#8652; Transfer</div>
+            <form th:action="@{/transactions/transfer}" method="post">
+                <div class="form-group"><label>From Account ID</label><input type="number" name="fromAccountId" required/></div>
+                <div class="form-group"><label>To Account ID</label><input type="number" name="toAccountId" required/></div>
+                <div class="form-group"><label>Amount ($)</label><input type="number" name="amount" step="0.01" min="0.01" required/></div>
+                <div class="form-group"><label>Description</label><input type="text" name="description" placeholder="Optional"/></div>
+                <button type="submit" class="btn btn-primary">Transfer</button>
+            </form>
+        </div>
+    </div>
+    <div style="margin-top:1rem;"><a th:href="@{/}" class="btn btn-warning">Back to Dashboard</a></div>
+</th:block>
+</html>

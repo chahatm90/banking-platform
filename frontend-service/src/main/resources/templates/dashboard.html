@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: html(content=~{::content})}">
+<th:block th:fragment="content">
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-value" th:text="${#lists.size(customers)}">0</div>
+            <div class="stat-label">Total Customers</div>
+        </div>
+    </div>
+    <div class="action-buttons">
+        <a th:href="@{/customers/new}" class="btn btn-primary">+ New Customer</a>
+        <a th:href="@{/accounts/new}"  class="btn btn-success">+ New Account</a>
+        <a th:href="@{/transactions/new}" class="btn btn-warning">&#8652; Transfer Money</a>
+    </div>
+    <div class="card">
+        <div class="card-header">Customers</div>
+        <table>
+            <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Actions</th></tr></thead>
+            <tbody>
+            <tr th:each="c : ${customers}">
+                <td th:text="${c.id}"></td>
+                <td th:text="${c.firstName + ' ' + c.lastName}"></td>
+                <td th:text="${c.email}"></td>
+                <td th:text="${c.phone}"></td>
+                <td>
+                    <a th:href="@{/accounts/{id}(id=${c.id})}" class="btn btn-primary btn-sm">Accounts</a>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(customers)}">
+                <td colspan="5" style="text-align:center;color:#718096;">No customers yet. Create one above.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</th:block>
+</html>
